@@ -1,114 +1,191 @@
-# Router-Simulator with Java Threading and Semaphore
+<div align="center">
 
-This project simulates a limited number of devices connected to a router's Wi-Fi using Java threading and semaphores. The router is designed to limit the number of open connections, allowing only a fixed number of devices to connect simultaneously. When the maximum number of connections is reached, incoming devices must wait until an existing connection is released.
+<img src="assets/cover.png" alt="Router Simulator cover" width="100%" />
 
-## Overview
+# Router Simulator
 
-The Router Simulation project demonstrates how semaphores can be used to limit the number of concurrent connections in a router's Wi-Fi system. It provides a simplified model of a router and devices connecting to it. The simulation is implemented in Java and utilizes threading and semaphores for synchronization.
+**Multithreaded Java simulation of a Wi-Fi router that caps simultaneous connections with a hand-written counting semaphore (synchronized + wait/notify), one thread per device, with a Swing front end.**
 
-The project consists of the following classes:
+<p>
+  <img src="https://img.shields.io/badge/Java-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white" alt="Java" />
+  <img src="https://img.shields.io/badge/Java_Swing-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white" alt="Java Swing" />
+</p>
 
-1. **Router**: Manages the router's connections and provides methods to occupy and release connections.
+<a href="https://khaledashraf.vercel.app/en/projects/router-simulator"><b>Portfolio</b></a> &nbsp;•&nbsp; <a href="https://github.com/KhaledAshrafH/Router-Simulator/issues"><b>Report an Issue</b></a>
 
-2. **Semaphore**: Implements a semaphore, a synchronization primitive used to control access to a shared resource. The router uses the semaphore to limit the number of concurrent connections.
+</div>
 
-3. **Device**: Represents a device that can connect to the router. Each device is implemented as a separate thread and performs connection, online activity, and disconnection actions.
+---
 
-4. **Network**: Contains the main method of the program. It prompts the user for input, creates device threads, and starts the simulation.
+## 📖 About
 
-## Installation
+A router can serve only a limited number of Wi-Fi connections at once. **Router Simulator** models this classic *bounded resource* synchronization problem in Java: every device is its own **thread**, and a **counting semaphore**, written from scratch on top of Java monitors, lets at most *N* devices be online at the same time. When all *N* connections are taken, the next device blocks inside the semaphore and is woken up as soon as a connection is released.
 
-To run the Router Simulation, follow these steps:
+You enter the number of connections and the devices in a small **Swing** window. The devices then arrive, connect, go online, log out and leave, concurrently, and the full event log is shown when the run ends.
 
-1. Clone the GitHub repository:
-```
-git clone https://github.com/KhaledAshrafH/Router-Simulator
-```
+## ✨ Highlights
 
-2. Open the project in your preferred Java development environment.
+- **Hand-written counting semaphore** ([`semaphore.java`](src/router/semaphore.java)), with no `java.util.concurrent`: `P()` and `V()` are `synchronized` methods that use `wait()` and `notify()` on the semaphore's own monitor.
+- **One thread per device** ([`Device.java`](src/router/Device.java) extends `Thread`). All devices start together, and the semaphore alone decides who gets a connection and who waits.
+- **Device lifecycle**: arrive → connect (`P`) → log in → online activity for 2 s → log out → release (`V`), with the release in a `finally` block so a connection is always returned.
+- **Swing front end**: number of connections, number of devices, and one `name type` line per device (`pc`, `mobile` or `tablet`).
+- **Event log**: every event is printed to the console and collected in `States.txt`, which the window shows as **States of Devices** when the run ends.
 
-3. Build the project to compile the source code.
+## 🧠 How It Works
 
-4. Run the project, and the simulation will start.
+### The semaphore
 
-## Usage
+The semaphore value starts at *N*, the number of connections. A non-negative value is the number of free connections; a negative value −*k* means *k* devices are waiting.
 
-Upon running the Router Simulation, you will be prompted to provide the following information:
+```java
+public synchronized void P() {   // connect
+    Val--;
+    if (Val < 0)
+        wait();                  // no free connection: block until a V()
+}
 
-1. Enter the maximum number of Wi-Fi connections the router can accept.
-
-2. Enter the total number of devices that wish to connect.
-
-3. For each device, enter the device name and type.
-
-After providing the necessary input, the simulation will start, and the output will be displayed in the console.
-
-## Simulation
-
-The simulation follows the rules outlined below:
-
-- The Wi-Fi connections are initially empty.
-
-- If a client is logged in and can be served (i.e., a connection is available), the client performs the following activities: connect, perform online activity, and log out.
-
-- If a client arrives and all connections are occupied, the client must wait until a connection becomes available.
-
-- After a client finishes their service, they leave, and one of the waiting clients (if any) connects to the internet.
-
-The simulation output consists of messages that indicate the arrival of devices, connection status, log in/out activities, and online activities.
-
-## Sample Output
-
-**Sample Input:**
-```
-What is the number of Wi-Fi Connections?
-2
-What is the number of devices Clients want to connect?
-4
-Device 1 Name: Khaled
-Device 1 Type: Mobile
-Device 2 Name: Mahmoud
-Device 2 Type: Tablet
-Device 3 Name: Passant
-Device 3 Type: PC
-Device 4 Name: Salma
-Device 4 Type: Laptop
+public synchronized void V() {   // disconnect
+    Val++;
+    if (Val <= 0)
+        notify();                // someone is waiting: wake one device
+}
 ```
 
-**Sample Output:**
+<sub>Simplified from `semaphore.java` (exception handling omitted).</sub>
+
+Because both methods hold the semaphore's monitor, the decrement and the decision to wait form one atomic step, and `wait()` releases the monitor while the device sleeps. A `V()` therefore always finds the waiting device and never loses its wake-up.
+
+### A device's lifecycle
+
+```mermaid
+sequenceDiagram
+    participant D as Device thread
+    participant S as semaphore (N)
+    D->>D: arrived / arrived and waiting
+    D->>S: P()
+    Note over S: Val--, wait() while no connection is free
+    S-->>D: connection granted
+    D->>D: Login, online activity (2 s)
+    D->>D: Logged Out
+    D->>S: V()
+    Note over S: Val++, notify() one waiting device
 ```
-Khaled (Mobile) arrived
-Mahmoud (Tablet) arrived
-Connection 1: Khaled Occupied
-Connection 2: Mahmoud Occupied
-Salma (Laptop) arrived and waiting
-Passant (PC) arrived and waiting
-Connection 1: Khaled login
-Connection 1: Khaled performs online activity
-Connection 2: Mahmoud login
-Connection 2: Mahmoud performs online activity
-Connection 1: Khaled Logged out
-Connection 1: Salma Occupied
-Connection 1: Salma log in
-Connection 1: Salma performs online activity
-Connection 2: Mahmoud Logged out
-Connection 2: Passant Occupied
+
+## 🖥️ Example
+
+Two connections and four devices. These are real screenshots of the Swing window and its log:
+
+| Input | States of Devices |
+|:-:|:-:|
+| <img src="assets/gui-input.png" alt="Router Simulator input form" width="360" /> | <img src="assets/gui-states.png" alt="Router Simulator event log" width="360" /> |
+
+The same run as text. Khaled and Mahmoud take both connections. Passant and Salma wait, and each one logs in only after a connection has been released:
+
+```text
+- (Khaled)(mobile) arrived
+- Connection 1 : Khaled Occupied
+- Connection 1 : Khaled Login
+- Khaled Perform Online Activity
+- (Mahmoud)(tablet) arrived
+- Connection 2 : Mahmoud Occupied
+- Connection 2 : Mahmoud Login
+- Mahmoud Perform Online Activity
+- (Passant)(pc) arrived and waiting
+- Connection 1 : Passant Occupied
+- (Salma)(pc) arrived and waiting
+- Connection 2 : Salma Occupied
+- Connection 1 : Khaled Logged Out
+- Connection 1 : Passant Login
+- Passant Perform Online Activity
+- Connection 2 : Mahmoud Logged Out
+- Connection 2 : Salma Login
+- Salma Perform Online Activity
+- Connection 1 : Passant Logged Out
+- Connection 2 : Salma Logged Out
 ```
 
-## Contributing
+<sub>Thread scheduling is non-deterministic, so the order of events changes from run to run.</sub>
 
-Contributions to the Router Simulation project are welcome. If you have any ideas, improvements, or bug fixes, please submit a pull request. For major changes, please open an issue first to discuss the proposed changes.
+With *N* connections and *D* devices, the devices go online in ⌈*D* / *N*⌉ waves of about 2 s each.
 
+## 🧪 Concurrency Checks
 
-## Conclusion
+The semaphore and the simulation were stress-tested with a small headless driver. It makes the same calls as the **Submit** button and passes the devices a subclass of the semaphore that counts how many devices hold a connection at each moment:
 
-The Router Simulation with Java Threading and Semaphore project provides a practical implementation of a router simulation using Java threading and semaphores. By simulating the behavior of devices connecting, performing online activities, and disconnecting, the project demonstrates how to control the number of concurrent connections and manage resource allocation in a multithreaded environment.
+| Test | Setup | Result |
+|---|---|---|
+| Semaphore alone | 64 threads × 2,000 `P()`/`V()` pairs, on `semaphore(1)` and on `semaphore(3)` | Never more than 1 (or 3) threads inside at once. The value returns to 1 (or 3), and no thread is left blocked. |
+| Full simulation | 100 runs: 1 connection × 3 devices (10 runs), 2 × 4 (30), 3 × 7 (40) and 4 × 10 (20) | Never more than *N* devices online at once. Every thread finishes, and each run takes ⌈*D* / *N*⌉ × 2 s (6 s, 4 s, 6 s, 6 s). |
 
-The project's modular structure and clear separation of responsibilities make it easy to understandand extend. The use of semaphores ensures that the maximum number of connections is not exceeded, allowing devices to wait until a connection becomes available.
+There is no deadlock: there is only one lock (the semaphore's monitor), every device calls `P()` once, and `V()` runs in a `finally` block.
 
-The included GUI enhances the user experience by providing a user-friendly interface for input and displaying the simulation output. The simulation output provides valuable insights into the order of execution and the activities performed by each device.
+## 🛠️ Tech Stack
 
+| Area | Technologies |
+|---|---|
+| **Language** | Java 8 (javac.source 1.8) |
+| **Concurrency** | One thread per device, Counting semaphore built on synchronized, wait() and notify() |
+| **GUI** | Java Swing |
+| **Build** | NetBeans (Ant) |
 
-## License
+## 📁 Project Structure
 
-The Router Simulation project is licensed under the [MIT License](LICENSE.md).
+```text
+Router-Simulator
+├── src/router/
+│   ├── Network.java       # entry point and the Swing form (class myRouter)
+│   ├── Router.java        # holds the devices and starts their threads
+│   ├── Device.java        # Thread: arrive → P() → login → activity → logout → V()
+│   ├── semaphore.java     # counting semaphore on synchronized / wait / notify
+│   └── DevicesType.java   # pc | mobile | tablet (also PC | MOBILE | TABLET)
+├── States.txt             # event log of the last run
+├── build.xml, manifest.mf # NetBeans (Ant) build
+└── nbproject/
+```
+
+## 🚀 Getting Started
+
+**Prerequisites:** JDK 8 or newer.
+
+```bash
+git clone https://github.com/KhaledAshrafH/Router-Simulator.git
+cd Router-Simulator
+javac -d out src/router/*.java
+java -cp out router.Network
+```
+
+Or open the folder in NetBeans and run it (main class `router.Network`).
+
+In the window, enter the number of connections and the number of devices, then one device per line in the form `name type`:
+
+```text
+Khaled mobile
+Mahmoud tablet
+Passant pc
+Salma pc
+```
+
+Press **Submit**. The log appears when the simulation has finished, after about 2.1 s per device.
+
+> [!NOTE]
+> The type must be exactly `pc`, `mobile` or `tablet` (or the upper-case forms), and the device list needs at least as many lines as the number of devices. Otherwise nothing happens when you press **Submit**, and the error is printed to the console.
+
+## 👥 Team
+
+| Name | GitHub |
+|---|---|
+| Khaled Ashraf | [@KhaledAshrafH](https://github.com/KhaledAshrafH) |
+| Ahmed Sayed | [@AhmedSayed117](https://github.com/AhmedSayed117) |
+| Ebrahim Muhammed | [@EbrahimHeggy](https://github.com/EbrahimHeggy) |
+
+## 📄 License
+
+Distributed under the **MIT License**. See [`LICENSE.md`](LICENSE.md) for details.
+
+---
+
+<div align="center">
+  <sub>Built by <a href="https://github.com/KhaledAshrafH">Khaled Ashraf</a> &nbsp;·&nbsp; <a href="https://khaledashraf.vercel.app/en">Portfolio</a> &nbsp;·&nbsp; <a href="https://linkedin.com/in/5aleda4rf">LinkedIn</a></sub>
+  <br />
+  <sub>If you find this project useful, consider giving it a ⭐</sub>
+</div>
