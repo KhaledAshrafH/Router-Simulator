@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/cover.png" alt="Router Simulator cover" width="100%" />
+<img src="assets/Router-Simulator-cover-rounded.png" alt="Router Simulator cover" width="100%" />
 
 # Router Simulator
 
